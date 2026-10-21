@@ -110,8 +110,9 @@ def interlaced_mov(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def phone_clips(tmp_path_factory):
-    """Phone-era and iTunes-style files: 3GP in three codec mixes, M4V that plays, M4V with AC-3 audio, and an
-    M4V cut off before its index was written (a recording interrupted by, say, a dead battery)."""
+    """Phone-era and iTunes-style files: 3GP in three codec mixes, M4V that plays, M4V with AC-3 audio, an
+    M4V cut off before its index was written (a recording interrupted by, say, a dead battery), and MP4s with
+    MPEG-4 Part 2 and H.264 video."""
     d = tmp_path_factory.mktemp("phone")
     ff = lambda *a: subprocess.run(["ffmpeg", "-v", "error", "-y", *a], check=True)
     def video(size): return ["-f", "lavfi", "-i", f"testsrc=size={size}:rate=25:duration=2"]
@@ -124,6 +125,9 @@ def phone_clips(tmp_path_factory):
        "-f", "mp4", str(d / "playable.m4v"))
     ff(*video("320x240"), *audio, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "ac3",
        "-f", "mp4", str(d / "ac3.m4v"))
+    ff(*video("320x240"), *audio, "-c:v", "mpeg4", "-c:a", "aac", "-f", "mp4", str(d / "mpeg4.mp4"))  # DivX-era camera
+    ff(*video("320x240"), *audio, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac",
+       "-f", "mp4", str(d / "playable.mp4"))
     data = (d / "playable.m4v").read_bytes()
     (d / "truncated.m4v").write_bytes(data[: len(data) // 2])   # moov atom (at the end) is gone
     return d

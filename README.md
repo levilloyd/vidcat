@@ -25,7 +25,7 @@ vidcat dupes [--dry-run]                       # interactively pick the one copy
 vidcat names [--ai]                            # find poorly named videos and rename them with suggestions
 vidcat names --ai --accept-all                 # ...or accept every suggestion without asking (see below)
 vidcat undo-rename [--count N]                 # revert the most recent rename (or the last N)
-vidcat transcode [--dry-run]                   # convert old .mpg/.wmv/.avi/.mov/.m4v/.3gp files to MP4 (H.264 + AAC)
+vidcat transcode [--dry-run]                   # convert old .mpg/.wmv/.avi/.mov/.m4v/.3gp files (and old-codec .mp4s) to MP4 (H.264 + AAC)
 vidcat tag add 12 family "2019 trip"           # tag by id (see `vidcat ls`), path, or file name
 vidcat tag remove 12 family
 vidcat tag list                                # all tags with counts
@@ -60,7 +60,7 @@ Try `--dry-run` first to see the new names, or `--limit 10` to start small, and 
 `vidcat undo-rename --count N` (the run prints the number).
 
 ### Transcoding
-`vidcat transcode` converts cataloged `.mpg`, `.mpeg`, `.mpe`, `.wmv`, `.asf`, `.avi`, `.mov`, `.m4v` and `.3gp` files (change with `--ext`) to
+`vidcat transcode` converts cataloged `.mpg`, `.mpeg`, `.mpe`, `.wmv`, `.asf`, `.avi`, `.mov`, `.m4v`, `.3gp` and `.mp4` files (change with `--ext`) to
 `.mp4` next to the original: H.264 video + AAC audio, which plays everywhere, including the web UI. Use
 `--codec hevc` for smaller files (less browser support), `--crf` to trade quality for size (default 20 for
 H.264; lower is better), and `--preset slow` for smaller output at the cost of time.
@@ -72,6 +72,9 @@ H.264; lower is better), and `--preset slow` for smaller output at the cost of t
   audio is converted: lossless and fast. Interlaced footage is always deinterlaced instead, even if the file
   claims to be progressive (some editing apps mislabel it), because copying it would keep the combing.
   `.3gp` (old phone video, usually MPEG-4 with AMR audio) is always converted, since browsers can't play it.
+- **MP4s with an old codec.** An `.mp4` can hold video browsers can't play, such as MPEG-4 Part 2 (DivX/Xvid-era
+  cameras). Those become `name (h264).mp4` beside the original; an H.264 `.mp4` is never re-encoded, not even
+  with `--include-playable`.
 - **Safe by design.** Output is written to a hidden temp file and checked (readable, same length, audio
   present) before it's moved into place. An existing `.mp4` is never overwritten, and originals are never
   touched unless you say so.

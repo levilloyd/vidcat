@@ -1,4 +1,5 @@
-"""Convert old camcorder-era formats (MPEG-1/2, WMV, ASF, AVI incl. DV, QuickTime, M4V, 3GP) to modern MP4."""
+"""Convert old camcorder-era formats (MPEG-1/2, WMV, ASF, AVI incl. DV, QuickTime, M4V, 3GP, and MP4s holding an
+old codec such as MPEG-4 Part 2) to modern MP4."""
 import os
 import re
 import subprocess
@@ -10,7 +11,7 @@ from pathlib import Path
 
 from . import config, media
 
-DEFAULT_EXTS = ("mpg", "mpeg", "mpe", "wmv", "asf", "avi", "mov", "m4v", "3gp")
+DEFAULT_EXTS = ("mpg", "mpeg", "mpe", "wmv", "asf", "avi", "mov", "m4v", "3gp", "mp4")
 PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow")
 CODECS = {
     # name: (ffmpeg encoder, default CRF, extra args)
@@ -20,7 +21,7 @@ CODECS = {
 
 
 # Containers browsers open natively, so a file in one only needs converting if what's *inside* won't play.
-BROWSER_CONTAINERS = (".mov", ".m4v")
+BROWSER_CONTAINERS = (".mp4", ".mov", ".m4v")
 BROWSER_PIX_FMTS = ("yuv420p", "yuvj420p")   # 8-bit 4:2:0; browsers can't show 10-bit or 4:2:2 H.264
 BROWSER_AUDIO = ("aac", "mp3")
 
@@ -151,10 +152,13 @@ def browser_compatible(data: dict) -> bool:
     )
 
 
-def output_path(src: Path) -> Path:
+def output_path(src: Path, codec: str = "h264") -> Path:
     """Where `src` is converted to: `name.mp4`, or `name (ext).mp4` when another video in the same folder has
     the same name in a different format (say clip.mpg and clip.wmv). Otherwise the two would fight over one
-    output, and the second would be mistaken for an "already converted" copy of the first."""
+    output, and the second would be mistaken for an "already converted" copy of the first. An .mp4 can't
+    become `name.mp4`, since that's itself, so it becomes `name (h264).mp4` (named for `codec`)."""
+    if src.suffix.lower() == ".mp4":
+        return src.with_name(f"{src.stem} ({codec}).mp4")
     stem = src.stem.lower()
     try:
         clash = any(
@@ -184,7 +188,8 @@ def convert(
     and only then moved into place, so a failed or interrupted run never leaves a half-written .mp4.
     The original is never touched. `creation_time` and any recorded location are stored in the output's metadata, and the output's
     modified time is set to the original's. A .mov/.m4v that browsers can already play raises
-    `AlreadyPlayable` (re-encoding it would only lose quality) unless `include_playable` is set.
+    `AlreadyPlayable` (re-encoding it would only lose quality) unless `include_playable` is set; a playable
+    .mp4 always does, since it's already what a conversion would produce.
     """
     src_data = media.probe(src)
     if not src_data:
@@ -192,12 +197,13 @@ def convert(
     src_info = media.parse_probe(src_data, src.name, 0)
     if not src_info["has_video"]:
         raise TranscodeError("the original has no video stream")
-    if not include_playable and src.suffix.lower() in BROWSER_CONTAINERS and browser_compatible(src_data):
-        raise AlreadyPlayable("already plays in browsers")
+    if src.suffix.lower() in BROWSER_CONTAINERS and browser_compatible(src_data):
+        if not include_playable or src.suffix.lower() == ".mp4":
+            raise AlreadyPlayable("already plays in browsers")
     need_audio = any(s.get("codec_type") == "audio" for s in src_data.get("streams", []))
     duration = src_info["duration"]
 
-    dst = output_path(src)
+    dst = output_path(src, settings.codec)
     if dst.exists():
         problem = verify_output(dst, duration, need_audio)
         if problem:
@@ -213,7 +219,7 @@ def convert(
             deinterlace = False
         else:
             deinterlace = detect_interlaced(src)
-        # A QuickTime file whose picture is already browser-ready (only the audio, say PCM, was the problem) keeps
+        # An MP4/QuickTime file whose picture is already browser-ready (only the audio, say PCM, was the problem) keeps
         # its picture bit-for-bit: no generation loss, and far faster. Never when it needs deinterlacing.
         copy_video = (src.suffix.lower() in BROWSER_CONTAINERS and browser_video(src_data)
                       and not deinterlace and settings.codec == "h264")

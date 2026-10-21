@@ -513,3 +513,54 @@ def test_cli_handles_a_mixed_folder_of_phone_and_m4v_files(tmp_path, phone_clips
     assert "Converted 3 file(s)" in r.output and "1 skipped" in r.output and "1 already play in browsers" in r.output
     assert sorted(p.name for p in lib.glob("*.mp4")) == ["ac3.mp4", "h264.mp4", "mpeg4.mp4"]
     assert sorted(p.name for p in lib.glob("*.m4v")) == ["ac3.m4v", "playable.m4v", "truncated.m4v"]   # originals kept
+
+
+# --------------------------------------------------------------------------- MP4 with an old codec inside
+
+def test_mp4_is_converted_by_default_when_needed():
+    assert "mp4" in transcode.DEFAULT_EXTS
+
+
+def test_mp4_output_is_named_for_the_codec_since_it_cant_reuse_its_own_name(tmp_path):
+    assert transcode.output_path(tmp_path / "kids at play.mp4").name == "kids at play (h264).mp4"
+    assert transcode.output_path(tmp_path / "Kids.MP4", "hevc").name == "Kids (hevc).mp4"
+    assert transcode.output_path(tmp_path / "kids.mpg", "hevc").name == "kids.mp4"     # other formats unchanged
+
+
+def test_mpeg4_mp4_is_converted_beside_the_original(tmp_path, phone_clips):
+    src = tmp_path / "kids at play.mp4"
+    shutil.copy(phone_clips / "mpeg4.mp4", src)
+    before = src.read_bytes()
+    dst, encoded = transcode.convert(src, FAST)
+    assert encoded and dst.name == "kids at play (h264).mp4"
+    assert transcode.browser_compatible(media.probe(dst)) and abs(streams(dst)[1] - 2.0) < 0.4
+    assert src.read_bytes() == before                                       # original untouched
+    assert transcode.convert(src, FAST) == (dst, False)                    # a re-run reuses the result
+
+
+def test_playable_mp4_is_never_reencoded_even_when_forced(tmp_path, phone_clips):
+    src = tmp_path / "playable.mp4"
+    shutil.copy(phone_clips / "playable.mp4", src)
+    for forced in (False, True):
+        with pytest.raises(transcode.AlreadyPlayable):
+            transcode.convert(src, FAST, include_playable=forced)
+    assert [p.name for p in tmp_path.iterdir()] == ["playable.mp4"]
+
+
+def test_cli_converts_only_the_mp4s_that_need_it(tmp_path, phone_clips):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    for name in ("mpeg4.mp4", "playable.mp4"):
+        shutil.copy(phone_clips / name, lib / name)
+    db_path = tmp_path / "c.db"
+    assert run(db_path, "scan", str(lib)).exit_code == 0
+
+    r = run(db_path, "transcode", "--dry-run")
+    assert "1 video(s) to convert" in r.output and "mpeg4.mp4 → mpeg4 (h264).mp4" in r.output
+
+    r = run(db_path, "transcode", "--preset", "ultrafast", "--originals", "keep", "--include-playable")
+    assert r.exit_code == 0 and "Converted 1 file(s)" in r.output, r.output
+    assert sorted(p.name for p in lib.iterdir()) == ["mpeg4 (h264).mp4", "mpeg4.mp4", "playable.mp4"]
+
+    r = run(db_path, "transcode", "--dry-run")                             # the new file isn't a candidate itself
+    assert "1 video(s) to convert" in r.output and "(already exists)" in r.output
