@@ -173,6 +173,22 @@ def search_videos(
     }
 
 
+def random_videos(conn: sqlite3.Connection, *, count: int = 20, sort: str = "date", order: str = "desc",
+                  **filters) -> dict:
+    """`count` videos picked at random from those matching `filters`, a different pick on every call."""
+    archive = archive_mod.folders(conn)
+    clause, params = _filter_clause(archive, **filters)
+    count = max(1, min(count, 200))
+    total = conn.execute(f"SELECT COUNT(*) FROM videos v WHERE {clause}", params).fetchone()[0]
+    rows = conn.execute(
+        f"SELECT v.*, {_dup_count_sql(archive)} AS dup_count, {PLACE_SQL} AS place FROM videos v "
+        f"WHERE v.id IN (SELECT v.id FROM videos v WHERE {clause} ORDER BY RANDOM() LIMIT ?) ORDER BY RANDOM()",
+        params + [count],
+    ).fetchall()
+    tag_map = tags_for(conn, [r["id"] for r in rows])
+    return {"items": [item_from_row(r, tag_map[r["id"]]) for r in rows], "total": total}
+
+
 def all_matches(conn: sqlite3.Connection, *, sort: str = "date", order: str = "desc", **filters) -> list[sqlite3.Row]:
     """Every video matching `filters`, in display order (not just one page), for bulk actions."""
     clause, params = _filter_clause(archive_mod.folders(conn), **filters)

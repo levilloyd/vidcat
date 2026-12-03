@@ -107,6 +107,27 @@ function renderGrid(fromIndex) {
   $("saveAll").textContent = state.total === 1 ? "Save…" : `Save all ${state.total.toLocaleString()}…`;
 }
 
+// ---------- random page (/random): a new random pick of videos on every visit or reload
+const RANDOM_PAGE = location.pathname === "/random";
+const RANDOM_COUNT = 20;
+
+async function loadRandom() {
+  let data;
+  try {
+    data = await api(`/api/random?count=${RANDOM_COUNT}&hide_copies=true`);
+  } catch (e) {
+    $("summary").textContent = "Error: " + e.message;
+    return;
+  }
+  state.items = data.items;
+  state.total = data.items.length;
+  renderGrid(0);
+  $("saveAll").hidden = true;
+  $("summary").textContent = data.total > data.items.length
+    ? `${data.items.length} videos picked at random from ${data.total.toLocaleString()}`
+    : `All ${data.items.length.toLocaleString()} video${data.items.length === 1 ? "" : "s"}, in random order`;
+}
+
 // Re-run the search for whichever view is showing.
 function refresh() { return state.view === "map" ? loadMap() : load(true); }
 
@@ -601,16 +622,26 @@ function bindExport() {
   api("/api/export").then((job) => { if (job.state === "running") { renderExport(job); pollExport(); } }).catch(() => {});
 }
 
-bindFilters();
 bindModal();
 bindCustomControls();
-bindExport();
-bindViews();
-loadFacets();
-if (location.hash === "#map") showView("map");
-else load(true).then(() => {
-  // Deep link: /#v12 opens video 12 (if it's on the first page of results).
-  const m = location.hash.match(/^#v(\d+)$/);
-  const index = m ? state.items.findIndex((v) => v.id === Number(m[1])) : -1;
-  if (index >= 0) openModal(index);
-});
+if (RANDOM_PAGE) {
+  document.body.classList.add("random");
+  document.title = "Random videos — Video Library";
+  $("randomLink").textContent = "Shuffle";
+  $("randomLink").title = "Pick another 20 videos";
+  // Coming back with the browser's Back button can restore the old page as it was; pick again instead.
+  window.addEventListener("pageshow", (e) => { if (e.persisted) loadRandom(); });
+  loadRandom();
+} else {
+  bindFilters();
+  bindExport();
+  bindViews();
+  loadFacets();
+  if (location.hash === "#map") showView("map");
+  else load(true).then(() => {
+    // Deep link: /#v12 opens video 12 (if it's on the first page of results).
+    const m = location.hash.match(/^#v(\d+)$/);
+    const index = m ? state.items.findIndex((v) => v.id === Number(m[1])) : -1;
+    if (index >= 0) openModal(index);
+  });
+}

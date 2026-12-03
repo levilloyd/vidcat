@@ -143,6 +143,15 @@ def create_app(
         except ValueError as e:  # bad date format
             raise HTTPException(422, str(e)) from e
 
+    @app.get("/api/random")
+    def random_videos(filters: dict = Depends(search_filters), count: int = 20, conn=Depends(get_conn)):
+        """A random pick of the matching videos; a new one every time, so never cached."""
+        try:
+            data = queries.random_videos(conn, count=count, **filters)
+        except ValueError as e:  # bad date format
+            raise HTTPException(422, str(e)) from e
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/locations")
     def list_locations(filters: dict = Depends(search_filters), conn=Depends(get_conn)):
         """Where each matching video was filmed, for the map."""
@@ -297,6 +306,11 @@ def create_app(
             if not ok:
                 raise HTTPException(404, "No thumbnail")
         return FileResponse(dest, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
+    @app.api_route("/random", methods=["GET", "HEAD"], include_in_schema=False)
+    def random_page():
+        """The same page as /, showing a random pick of videos instead of the library."""
+        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
 
     app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
     return app

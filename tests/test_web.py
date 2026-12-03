@@ -138,6 +138,21 @@ def test_locations_for_the_map(client, tmp_path):
     assert client.get("/api/locations", params={"date_from": "not-a-date"}).status_code == 422
 
 
+def test_random_pick(client):
+    every = {v["id"] for v in client.get("/api/videos").json()["items"]}
+    r = client.get("/api/random")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    data = r.json()
+    assert data["total"] == 3 and {v["id"] for v in data["items"]} == every   # fewer than 20: all of them
+    assert "tags" in data["items"][0] and "rev" in data["items"][0]            # full items, like the grid's
+    picks = [client.get("/api/random", params={"count": 1}).json()["items"] for _ in range(40)]
+    assert all(len(p) == 1 for p in picks)
+    assert len({p[0]["id"] for p in picks}) > 1                                # a different pick each time
+    assert client.get("/api/random", params={"q": "beach"}).json()["total"] == 1
+    page = client.get("/random")
+    assert page.status_code == 200 and "Video Library" in page.text and 'href="/random"' in client.get("/").text
+
+
 def test_suggest_name_without_ai(client):
     vid = next(v for v in client.get("/api/videos").json()["items"] if v["date_source"] == "metadata")
     r = client.post(f"/api/videos/{vid['id']}/suggest-name").json()
