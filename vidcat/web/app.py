@@ -74,6 +74,17 @@ class MediaResponse(FileResponse):
             pass
 
 
+class FrontendFiles(StaticFiles):
+    """The page's own files, which browsers must check for a newer version before each use. Without a
+    Cache-Control header they guess how long a file stays fresh, so after an update they kept running the
+    old app.js against the new page."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers.setdefault("Cache-Control", "no-cache")  # reuse only after a 304 Not Modified
+        return response
+
+
 def search_filters(
     q: str = "",
     tag: list[str] = Query(default=[]),
@@ -312,5 +323,5 @@ def create_app(
         """The same page as /, showing a random pick of videos instead of the library."""
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
 
-    app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
+    app.mount("/", FrontendFiles(directory=STATIC, html=True), name="static")
     return app

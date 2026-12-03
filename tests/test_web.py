@@ -310,7 +310,11 @@ def test_concurrent_requests_do_not_trip_sqlite_thread_check(client):
 def test_frontend_is_served(client):
     r = client.get("/")
     assert r.status_code == 200 and "Video Library" in r.text
-    assert client.get("/app.js").status_code == 200
+    js = client.get("/app.js")
+    assert js.status_code == 200
+    # Browsers must check for a newer version, or after an update they run the old script against the new page.
+    assert js.headers["cache-control"] == "no-cache" and r.headers["cache-control"] == "no-cache"
+    assert client.get("/app.js", headers={"If-None-Match": js.headers["etag"]}).status_code == 304
     assert client.get("/vendor/leaflet.js").status_code == 200  # the map library is bundled, not fetched from a CDN
 
 
